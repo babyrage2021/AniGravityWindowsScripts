@@ -139,3 +139,17 @@ Downloads and configures **[arjun988/blender-skills](https://github.com/arjun988
 ```bat
 setup_blender_skills.bat
 ```
+
+---
+
+### 10. `setup_3d_extras.bat`
+Downloads and configures the 4 curated 3D extras into `G:\AI Stuff\3DExtras` with model weights routed to `G:\AI Stuff\Models 2`:
+
+1. **`gokayfem/shader-skills`** — installs the `shader-art-coding` GLSL/WebGL2 agent skill globally into Antigravity (`~/.gemini/config/skills`) and Claude/Codex/Cursor.
+2. **`domlysz/BlenderGIS`** — copies into Blender 4.5's user addons folder (`%APPDATA%\Blender Foundation\Blender\4.5\scripts\addons\BlenderGIS`) and enables it automatically.
+3. **`Tencent-Hunyuan/Hunyuan3D-2`** — sets up local Photo-to-3D in `venv-hunyuan3d` (PyTorch CUDA 12.4, optional texture extensions if VS C++ Build Tools + CUDA Toolkit are installed) with `HF_HOME`/`TORCH_HOME` routed to `G:\AI Stuff\Models 2`, plus creates `G:\AI Stuff\3DExtras\launch_hunyuan3d.bat` (`--low_vram_mode` for RTX 4080 16 GB).
+4. **`MrNeRF/LichtFeld-Studio`** — clones the GPLv3 3D Gaussian Splatting editor repo (prebuilt Windows binaries are available via `https://lichtfeld.io`).
+
+```bat
+setup_3d_extras.bat
+```
