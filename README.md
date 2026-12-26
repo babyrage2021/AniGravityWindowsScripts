@@ -85,3 +85,18 @@ setup_simready_assets.bat
 "G:\AI Stuff\SimReady\simready.bat" fetch appliance_microwave_a01
 "G:\AI Stuff\SimReady\simready.bat" convert appliance_microwave_a01 --format glb --out microwave.glb
 ```
+
+---
+
+### 6. `setup_qwen_image_21.bat`
+Downloads and configures **Qwen-Image-2.1 Turbo** ([abenzerps/Qwen-Image-2.1-Turbo-Quantized](https://huggingface.co/abenzerps/Qwen-Image-2.1-Turbo-Quantized), redirected from `Qwen-Image-2.1-Uncensored-GGUF`) with **ComfyUI** and **`ComfyUI-GGUF`**.
+
+- Installs or updates ComfyUI at `G:\AI Stuff\ComfyUI` (or pass your existing ComfyUI path as the 3rd argument) and installs `leejet/ComfyUI-GGUF`.
+- Routes all models to `G:\AI Stuff\Models 2\comfyui\` via `extra_model_paths.yaml` (`diffusion_models`, `text_encoders`, `vae`).
+- Lets you pick your RTX 4080 quantization (`Q8_0`, `Q6_K`, `Q4_K_M`, `FP8`, or `INT8 ConvRot`), downloads the 8B Int8 text encoder + BF16 VAE + official 8-step Turbo workflow JSON, and creates `G:\AI Stuff\launch_comfyui_qwen21.bat` (pre-configured for low-VRAM / CPU text-encoder offload).
+
+```bat
+setup_qwen_image_21.bat
+:: or pass an existing ComfyUI directory:
+setup_qwen_image_21.bat "G:\AI Stuff" "G:\AI Stuff\Models 2" "G:\AI Stuff\ComfyUI"
+```
