@@ -1,0 +1,433 @@
+@echo off
+setlocal EnableExtensions EnableDelayedExpansion
+
+title NVIDIA Warp + NVlabs Nanolize / Nano-Code2Video Setup (Windows RTX 4080)
+
+echo ============================================================================
+echo   NVIDIA Warp + NVlabs Nanolize / Nano-Code2Video Setup (Windows RTX 4080)
+echo ============================================================================
+echo.
+echo This script downloads and sets up:
+echo   1. NVIDIA Warp (GPU-accelerated Python physics/simulation framework)
+echo   2. NVlabs Nanolize CLI/MCP + nano-code2video ^& nano-coding agent skills
+echo   3. Blender 4.5 LTS (configured for RTX 4080 OptiX) + FFmpeg
+echo.
+echo NOTE: The multi-agent Slurm cluster harness inside nanolize
+echo (nano-code2video\harness) requires Linux + Slurm + bubblewrap. It will be
+echo cloned locally for reference, while the standalone nano-code2video skill,
+echo Blender 4.5 LTS GPU rendering, FFmpeg, nanolize CLI, and NVIDIA Warp are
+echo configured natively for your Windows RTX 4080 PC.
+echo.
+
+set "INSTALL_DIR=%~dp0nvidia-ai-tools"
+if not "%~1"=="" set "INSTALL_DIR=%~1"
+if "%INSTALL_DIR:~-1%"=="\" set "INSTALL_DIR=%INSTALL_DIR:~0,-1%"
+
+echo Install directory: %INSTALL_DIR%
+echo (Tip: pass a custom path as an argument, e.g. setup_warp_and_nanolize.bat D:\AI)
+echo.
+
+if not exist "%INSTALL_DIR%" mkdir "%INSTALL_DIR%"
+if errorlevel 1 (
+    echo [ERROR] Could not create install directory: %INSTALL_DIR%
+    pause
+    exit /b 1
+)
+
+:: ----------------------------------------------------------------------------
+:: Step 1: Check NVIDIA GPU & Driver Version
+:: ----------------------------------------------------------------------------
+echo [1/7] Checking NVIDIA GPU and driver version...
+set "DRIVER_MAJOR=0"
+where nvidia-smi >nul 2>&1
+if errorlevel 1 (
+    echo   [WARN] nvidia-smi not found in PATH. Make sure NVIDIA drivers are installed.
+) else (
+    for /f "usebackq tokens=1,2 delims=," %%A in (`nvidia-smi --query-gpu=name,driver_version --format=csv,noheader`) do (
+        echo   Detected GPU: %%A ^(Driver %%B^)
+        for /f "tokens=1 delims=." %%M in ("%%B") do (
+            set "DRV_CLEAN=%%M"
+            set "DRV_CLEAN=!DRV_CLEAN: =!"
+            set "DRIVER_MAJOR=!DRV_CLEAN!"
+        )
+    )
+)
+if not defined DRIVER_MAJOR set "DRIVER_MAJOR=0"
+if "%DRIVER_MAJOR%"=="" set "DRIVER_MAJOR=0"
+echo   Parsed NVIDIA driver major version: %DRIVER_MAJOR%
+if %DRIVER_MAJOR% LSS 580 (
+    echo   [NOTE] PyPI warp-lang uses CUDA 13.4 ^(requires R580+ driver^).
+    echo          Driver ^< 580 detected -- will auto-select the CUDA 12 ^(+cu12^) wheel.
+    echo          ^(Update to NVIDIA R580+ driver anytime for CUDA 13 support.^)
+) else (
+    echo   Driver is R580+ -- compatible with CUDA 13.4 PyPI warp-lang wheels.
+)
+echo.
+
+:: ----------------------------------------------------------------------------
+:: Step 2: Ensure winget prerequisites (Git, Python 3.12, Blender 4.5 LTS, FFmpeg)
+:: ----------------------------------------------------------------------------
+echo [2/7] Checking prerequisites ^(Git, Python 3.12, Blender 4.5 LTS, FFmpeg^)...
+
+set "HAS_WINGET=1"
+where winget >nul 2>&1
+if errorlevel 1 (
+    set "HAS_WINGET=0"
+    echo   [WARN] winget not found. Missing tools will need manual installation.
+)
+
+:: --- Git ---
+where git >nul 2>&1
+if errorlevel 1 (
+    if "%HAS_WINGET%"=="1" (
+        echo   Installing Git via winget...
+        winget install --id Git.Git -e --source winget --accept-package-agreements --accept-source-agreements
+    ) else (
+        echo [ERROR] Git is required. Install from https://git-scm.com/download/win
+        pause
+        exit /b 1
+    )
+) else (
+    echo   Git: OK
+)
+
+:: --- Python 3.11+ (prefer 3.12) ---
+call :find_python
+if not defined PY_EXE (
+    if "%HAS_WINGET%"=="1" (
+        echo   Installing Python 3.12 via winget...
+        winget install --id Python.Python.3.12 -e --source winget --accept-package-agreements --accept-source-agreements
+        call :refresh_path
+        call :find_python
+    )
+)
+if not defined PY_EXE (
+    echo [ERROR] Python 3.11+ was not found. Install Python 3.12 from https://www.python.org/downloads/
+    echo         and re-run this script.
+    pause
+    exit /b 1
+)
+echo   Python: %PY_EXE%
+"%PY_EXE%" --version
+
+:: --- Blender 4.5 LTS ---
+call :find_blender
+if not defined BLENDER_EXE (
+    if "%HAS_WINGET%"=="1" (
+        echo   Installing Blender 4.5 LTS via winget...
+        winget install --id BlenderFoundation.Blender.LTS.4.5 -e --source winget --accept-package-agreements --accept-source-agreements
+        if errorlevel 1 (
+            echo   [WARN] BlenderFoundation.Blender.LTS.4.5 not found in winget, trying BlenderFoundation.Blender...
+            winget install --id BlenderFoundation.Blender -e --source winget --accept-package-agreements --accept-source-agreements
+        )
+        call :refresh_path
+        call :find_blender
+    ) else (
+        echo   [WARN] Blender not found. Download Blender 4.5 LTS from https://www.blender.org/download/lts/4-5/
+    )
+)
+if defined BLENDER_EXE (
+    echo   Blender: %BLENDER_EXE%
+) else (
+    echo   [WARN] Blender executable still not detected in default paths.
+)
+
+:: --- FFmpeg ---
+where ffmpeg >nul 2>&1
+if errorlevel 1 (
+    if "%HAS_WINGET%"=="1" (
+        echo   Installing FFmpeg via winget...
+        winget install --id Gyan.FFmpeg -e --source winget --accept-package-agreements --accept-source-agreements
+        call :refresh_path
+    ) else (
+        echo   [WARN] FFmpeg not found. Download from https://www.gyan.dev/ffmpeg/builds/
+    )
+) else (
+    echo   FFmpeg: OK
+)
+
+call :refresh_path
+where git >nul 2>&1
+if errorlevel 1 (
+    if exist "C:\Program Files\Git\cmd\git.exe" set "PATH=C:\Program Files\Git\cmd;%PATH%"
+)
+echo.
+
+:: ----------------------------------------------------------------------------
+:: Step 3: Clone / Update Repositories
+:: ----------------------------------------------------------------------------
+echo [3/7] Downloading GitHub repositories...
+
+if exist "%INSTALL_DIR%\warp\.git" (
+    echo   Updating NVIDIA/warp...
+    git -C "%INSTALL_DIR%\warp" pull --ff-only
+) else (
+    echo   Cloning NVIDIA/warp...
+    git clone --depth 1 https://github.com/NVIDIA/warp.git "%INSTALL_DIR%\warp"
+    if errorlevel 1 (
+        echo [ERROR] Failed to clone NVIDIA/warp.
+        pause
+        exit /b 1
+    )
+)
+
+if exist "%INSTALL_DIR%\nanolize\.git" (
+    echo   Updating NVlabs/nanolize...
+    git -C "%INSTALL_DIR%\nanolize" pull --ff-only
+) else (
+    echo   Cloning NVlabs/nanolize...
+    git clone --depth 1 https://github.com/NVlabs/nanolize.git "%INSTALL_DIR%\nanolize"
+    if errorlevel 1 (
+        echo [ERROR] Failed to clone NVlabs/nanolize.
+        pause
+        exit /b 1
+    )
+)
+echo.
+
+:: ----------------------------------------------------------------------------
+:: Step 4: Create Python Virtual Environment and Install Packages
+:: ----------------------------------------------------------------------------
+echo [4/7] Creating Python virtual environment and installing packages...
+
+set "VENV_DIR=%INSTALL_DIR%\venv"
+if not exist "%VENV_DIR%\Scripts\python.exe" (
+    "%PY_EXE%" -m venv "%VENV_DIR%"
+    if errorlevel 1 (
+        echo [ERROR] Failed to create Python virtual environment.
+        pause
+        exit /b 1
+    )
+)
+
+set "VENV_PY=%VENV_DIR%\Scripts\python.exe"
+set "VENV_PIP=%VENV_DIR%\Scripts\pip.exe"
+
+"%VENV_PY%" -m pip install --upgrade pip setuptools wheel
+
+:: Install NVIDIA Warp (CUDA 13 on R580+ driver, or CUDA 12 wheel on older drivers)
+if %DRIVER_MAJOR% GEQ 580 (
+    echo   Installing NVIDIA Warp [examples] ^(CUDA 13.4 wheel from PyPI^)...
+    "%VENV_PIP%" install --upgrade "warp-lang[examples]"
+) else (
+    call :install_warp_cu12
+)
+if errorlevel 1 (
+    echo [ERROR] Failed to install warp-lang.
+    pause
+    exit /b 1
+)
+
+:: Install NVlabs nanolize CLI + MCP server
+echo   Installing NVlabs nanolize CLI / MCP server...
+"%VENV_PIP%" install --upgrade -e "%INSTALL_DIR%\nanolize"
+if errorlevel 1 (
+    echo   [WARN] Editable install of nanolize had an issue; check Python/build output above.
+)
+
+:: Install common Python packages used by nano-code2video stacks (audio, 2D, ModernGL)
+echo   Installing nano-code2video Python helpers ^(numpy, scipy, pillow, moderngl^)...
+"%VENV_PIP%" install --upgrade numpy scipy pillow moderngl
+echo.
+
+:: ----------------------------------------------------------------------------
+:: Step 5: Install nano-code2video and nano-coding Skills for AI Agents
+:: ----------------------------------------------------------------------------
+echo [5/7] Installing nano-code2video and nano-coding skills...
+
+set "SKILL_C2V_SRC=%INSTALL_DIR%\nanolize\nano-code2video\skill"
+set "SKILL_NANO_SRC=%INSTALL_DIR%\nanolize\nano-skill\SKILL.md"
+
+:: Always keep a local copy inside INSTALL_DIR\skills
+call :copy_skills "%INSTALL_DIR%\skills"
+
+:: Install into standard agent skill directories on Windows
+call :copy_skills "%USERPROFILE%\.claude\skills"
+call :copy_skills "%USERPROFILE%\.codex\skills"
+call :copy_skills "%USERPROFILE%\.cursor\skills"
+call :copy_skills "%USERPROFILE%\.gemini\antigravity\skills"
+echo   Skills installed to local folder and Claude/Codex/Cursor/Antigravity user paths.
+echo.
+
+:: ----------------------------------------------------------------------------
+:: Step 6: Configure Blender 4.5 LTS for RTX 4080 OptiX GPU Rendering
+:: ----------------------------------------------------------------------------
+echo [6/7] Configuring Blender Cycles for RTX 4080 ^(OptiX^)...
+
+set "OPTIX_SCRIPT=%INSTALL_DIR%\enable_blender_optix.py"
+type nul > "%OPTIX_SCRIPT%"
+>> "%OPTIX_SCRIPT%" echo import bpy
+>> "%OPTIX_SCRIPT%" echo prefs = bpy.context.preferences.addons["cycles"].preferences
+>> "%OPTIX_SCRIPT%" echo enabled = []
+>> "%OPTIX_SCRIPT%" echo for backend in ("OPTIX", "CUDA"):
+>> "%OPTIX_SCRIPT%" echo     try:
+>> "%OPTIX_SCRIPT%" echo         prefs.compute_device_type = backend
+>> "%OPTIX_SCRIPT%" echo         if hasattr(prefs, "refresh_devices"):
+>> "%OPTIX_SCRIPT%" echo             prefs.refresh_devices()
+>> "%OPTIX_SCRIPT%" echo         else:
+>> "%OPTIX_SCRIPT%" echo             prefs.get_devices()
+>> "%OPTIX_SCRIPT%" echo         for d in prefs.devices:
+>> "%OPTIX_SCRIPT%" echo             if d.type == backend:
+>> "%OPTIX_SCRIPT%" echo                 d.use = True
+>> "%OPTIX_SCRIPT%" echo                 enabled.append(f"{backend}: {d.name}")
+>> "%OPTIX_SCRIPT%" echo             else:
+>> "%OPTIX_SCRIPT%" echo                 d.use = False
+>> "%OPTIX_SCRIPT%" echo         if enabled:
+>> "%OPTIX_SCRIPT%" echo             break
+>> "%OPTIX_SCRIPT%" echo     except Exception as exc:
+>> "%OPTIX_SCRIPT%" echo         print(f"Skipping {backend}: {exc}")
+>> "%OPTIX_SCRIPT%" echo bpy.ops.wm.save_userpref()
+>> "%OPTIX_SCRIPT%" echo print("Blender Cycles GPU devices enabled:", enabled)
+
+if defined BLENDER_EXE (
+    "%BLENDER_EXE%" -b --python-exit-code 1 -P "%OPTIX_SCRIPT%"
+) else (
+    echo   [SKIP] Blender not found; run enable_blender_optix.py manually after installing Blender 4.5 LTS.
+)
+echo.
+
+:: ----------------------------------------------------------------------------
+:: Step 7: Create Helper Launchers & Verify NVIDIA Warp on RTX 4080
+:: ----------------------------------------------------------------------------
+echo [7/7] Creating helper scripts and testing NVIDIA Warp on RTX 4080...
+
+set "WARP_TEST=%INSTALL_DIR%\test_warp_gpu.py"
+type nul > "%WARP_TEST%"
+>> "%WARP_TEST%" echo import time
+>> "%WARP_TEST%" echo import numpy as np
+>> "%WARP_TEST%" echo import warp as wp
+>> "%WARP_TEST%" echo.
+>> "%WARP_TEST%" echo wp.init()
+>> "%WARP_TEST%" echo print("Warp version:", wp.__version__)
+>> "%WARP_TEST%" echo print("CUDA available:", wp.is_cuda_available())
+>> "%WARP_TEST%" echo for dev in wp.get_devices():
+>> "%WARP_TEST%" echo     print("  Device:", dev)
+>> "%WARP_TEST%" echo.
+>> "%WARP_TEST%" echo num_particles = 1_000_000
+>> "%WARP_TEST%" echo dt = 0.01
+>> "%WARP_TEST%" echo.
+>> "%WARP_TEST%" echo @wp.kernel
+>> "%WARP_TEST%" echo def gravity_step(pos: wp.array(dtype=wp.vec3), vel: wp.array(dtype=wp.vec3)):
+>> "%WARP_TEST%" echo     i = wp.tid()
+>> "%WARP_TEST%" echo     p = pos[i]
+>> "%WARP_TEST%" echo     dist_sq = wp.length_sq(p) + 0.01
+>> "%WARP_TEST%" echo     acc = -1000.0 / dist_sq * wp.normalize(p)
+>> "%WARP_TEST%" echo     vel[i] = vel[i] + acc * dt
+>> "%WARP_TEST%" echo     pos[i] = p + vel[i] * dt
+>> "%WARP_TEST%" echo.
+>> "%WARP_TEST%" echo rng = np.random.default_rng(42)
+>> "%WARP_TEST%" echo positions = wp.array(rng.normal(size=(num_particles, 3)), dtype=wp.vec3)
+>> "%WARP_TEST%" echo velocities = wp.array(rng.normal(size=(num_particles, 3)), dtype=wp.vec3)
+>> "%WARP_TEST%" echo.
+>> "%WARP_TEST%" echo t0 = time.perf_counter()
+>> "%WARP_TEST%" echo for _ in range(100):
+>> "%WARP_TEST%" echo     wp.launch(gravity_step, dim=num_particles, inputs=[positions, velocities])
+>> "%WARP_TEST%" echo wp.synchronize()
+>> "%WARP_TEST%" echo elapsed = time.perf_counter() - t0
+>> "%WARP_TEST%" echo print(f"Simulated {num_particles:,} particles x 100 steps on {wp.get_device()} in {elapsed:.3f}s")
+
+:: Create interactive shell launcher
+set "SHELL_BAT=%INSTALL_DIR%\open_env.bat"
+type nul > "%SHELL_BAT%"
+>> "%SHELL_BAT%" echo @echo off
+>> "%SHELL_BAT%" echo call "%%~dp0venv\Scripts\activate.bat"
+if defined BLENDER_EXE call :append_blender_path "%BLENDER_EXE%" "%SHELL_BAT%"
+>> "%SHELL_BAT%" echo echo Environment active: NVIDIA Warp + Nanolize + Blender + FFmpeg
+>> "%SHELL_BAT%" echo echo Try: python test_warp_gpu.py  /  nanolize --help  /  blender --version
+>> "%SHELL_BAT%" echo cd /d "%%~dp0"
+>> "%SHELL_BAT%" echo cmd /k
+
+echo   Running 1,000,000-particle Warp GPU verification...
+"%VENV_PY%" "%WARP_TEST%"
+if errorlevel 1 (
+    echo.
+    echo [WARN] Warp GPU test returned an error. If you saw a CUDA driver error,
+    echo        update your NVIDIA driver to R580+ or install the +cu12 wheel from:
+    echo        https://github.com/NVIDIA/warp/releases
+)
+
+echo.
+echo ============================================================================
+echo   SETUP COMPLETE
+echo ============================================================================
+echo   Install folder : %INSTALL_DIR%
+echo   Virtual env    : %VENV_DIR%
+echo   NVIDIA Warp    : %INSTALL_DIR%\warp  (run: python test_warp_gpu.py)
+echo   Nanolize repo  : %INSTALL_DIR%\nanolize  (CLI: nanolize --help)
+echo   Agent skills   : nano-code2video ^& nano-coding installed to:
+echo                    - %USERPROFILE%\.claude\skills
+echo                    - %USERPROFILE%\.codex\skills
+echo                    - %USERPROFILE%\.cursor\skills
+echo                    - %USERPROFILE%\.gemini\antigravity\skills
+echo   Open shell     : Double-click %SHELL_BAT%
+echo ============================================================================
+pause
+exit /b 0
+
+:: ============================================================================
+:: Helper Subroutines
+:: ============================================================================
+
+:install_warp_cu12
+echo   Querying latest NVIDIA Warp +cu12 Windows wheel from GitHub Releases...
+set "CU12_URL="
+for /f "usebackq delims=" %%U in (`powershell -NoProfile -Command "$r=Invoke-RestMethod 'https://api.github.com/repos/NVIDIA/warp/releases/latest'; foreach($a in $r.assets){ if($a.name -like '*+cu12-py3-none-win_amd64.whl'){ $a.browser_download_url; break } }"`) do set "CU12_URL=%%U"
+if defined CU12_URL (
+    echo   Installing CUDA 12 wheel: !CU12_URL!
+    "%VENV_PIP%" install --upgrade "warp-lang[examples] @ !CU12_URL!"
+    exit /b !errorlevel!
+)
+echo   [WARN] Could not resolve +cu12 wheel URL from GitHub API; installing default PyPI wheel...
+"%VENV_PIP%" install --upgrade "warp-lang[examples]"
+exit /b %errorlevel%
+
+:append_blender_path
+>> "%~2" echo set "PATH=%~dp1;%%PATH%%"
+exit /b 0
+
+:copy_skills
+set "DEST_ROOT=%~1"
+if not exist "%DEST_ROOT%\nano-code2video" mkdir "%DEST_ROOT%\nano-code2video"
+if not exist "%DEST_ROOT%\nano-coding" mkdir "%DEST_ROOT%\nano-coding"
+xcopy /E /I /Y /Q "%SKILL_C2V_SRC%\*" "%DEST_ROOT%\nano-code2video\" >nul
+copy /Y "%SKILL_NANO_SRC%" "%DEST_ROOT%\nano-coding\SKILL.md" >nul
+exit /b 0
+
+:find_python
+set "PY_EXE="
+for %%V in (3.12 3.13 3.11) do (
+    if not defined PY_EXE call :try_py_launcher %%V
+)
+if defined PY_EXE exit /b 0
+for %%P in (
+    "%LOCALAPPDATA%\Programs\Python\Python312\python.exe"
+    "C:\Program Files\Python312\python.exe"
+    "%LOCALAPPDATA%\Programs\Python\Python311\python.exe"
+    "C:\Program Files\Python311\python.exe"
+) do (
+    if not defined PY_EXE if exist "%%~P" set "PY_EXE=%%~P"
+)
+if defined PY_EXE exit /b 0
+for /f "usebackq delims=" %%P in (`python -c "import sys; print(sys.executable) if (sys.version_info.major==3 and sys.version_info.minor in range(11,25)) else sys.exit(1)" 2^>nul`) do set "PY_EXE=%%P"
+exit /b 0
+
+:try_py_launcher
+for /f "usebackq delims=" %%P in (`py -%~1 -c "import sys; print(sys.executable)" 2^>nul`) do set "PY_EXE=%%P"
+exit /b 0
+
+:find_blender
+set "BLENDER_EXE="
+if exist "C:\Program Files\Blender Foundation\Blender 4.5\blender.exe" (
+    set "BLENDER_EXE=C:\Program Files\Blender Foundation\Blender 4.5\blender.exe"
+    exit /b 0
+)
+for /f "usebackq delims=" %%B in (`where blender 2^>nul`) do if not defined BLENDER_EXE set "BLENDER_EXE=%%B"
+if defined BLENDER_EXE exit /b 0
+for /d %%D in ("C:\Program Files\Blender Foundation\Blender*") do (
+    if exist "%%~D\blender.exe" set "BLENDER_EXE=%%~D\blender.exe"
+)
+exit /b 0
+
+:refresh_path
+for /f "usebackq delims=" %%P in (`powershell -NoProfile -Command "[Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')"`) do set "PATH=%%P"
+exit /b 0
