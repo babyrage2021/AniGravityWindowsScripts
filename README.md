@@ -7,6 +7,10 @@ Windows setup and utility batch scripts.
 ### `setup_warp_and_nanolize.bat`
 Downloads and configures both **NVIDIA Warp** and **NVlabs Nanolize / `nano-code2video`** on a Windows PC with an NVIDIA RTX 4080 (or other CUDA-capable NVIDIA GPU).
 
+#### Default Folders
+- **Setup root:** `G:\AI Stuff` (repos `warp` & `nanolize`, virtual env `venv-warp-nanolize`, local `skills`, helper/test scripts, and `open_warp_nanolize_env.bat`)
+- **Models & caches:** `G:\AI Stuff\Models 2` (routes `HF_HOME`, `HUGGINGFACE_HUB_CACHE`, `TORCH_HOME`, `WARP_CACHE_PATH`, `NANOLIZE_ASSETS_DIR`, and `PIP_CACHE_DIR` there via both `open_warp_nanolize_env.bat` and venv `sitecustomize.py`)
+
 #### What it installs & configures
 - **Prerequisites via `winget`** (if missing): Git, Python 3.12, Blender 4.5 LTS, and FFmpeg.
 - **NVIDIA Warp** ([NVIDIA/warp](https://github.com/NVIDIA/warp)):
@@ -23,7 +27,7 @@ Downloads and configures both **NVIDIA Warp** and **NVlabs Nanolize / `nano-code
 ```bat
 setup_warp_and_nanolize.bat
 ```
-Or specify a custom install directory:
+Or override the setup and models folders:
 ```bat
-setup_warp_and_nanolize.bat D:\AI
+setup_warp_and_nanolize.bat "G:\AI Stuff" "G:\AI Stuff\Models 2"
 ```

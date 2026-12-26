@@ -12,27 +12,59 @@ echo   1. NVIDIA Warp (GPU-accelerated Python physics/simulation framework)
 echo   2. NVlabs Nanolize CLI/MCP + nano-code2video ^& nano-coding agent skills
 echo   3. Blender 4.5 LTS (configured for RTX 4080 OptiX) + FFmpeg
 echo.
-echo NOTE: The multi-agent Slurm cluster harness inside nanolize
-echo (nano-code2video\harness) requires Linux + Slurm + bubblewrap. It will be
-echo cloned locally for reference, while the standalone nano-code2video skill,
-echo Blender 4.5 LTS GPU rendering, FFmpeg, nanolize CLI, and NVIDIA Warp are
-echo configured natively for your Windows RTX 4080 PC.
+echo NOTE: Neither NVIDIA Warp nor nano-code2video downloads standalone LLM
+echo weights on install, but all model/asset/kernel caches ^(HuggingFace, PyTorch,
+echo Warp CUDA cache, Nanolize assets, pip cache^) are routed to your Models dir.
+echo The multi-agent Slurm cluster harness ^(nano-code2video\harness^) requires
+echo Linux + Slurm + bubblewrap and is cloned locally for reference only.
 echo.
 
-set "INSTALL_DIR=%~dp0nvidia-ai-tools"
+set "INSTALL_DIR=G:\AI Stuff"
 if not "%~1"=="" set "INSTALL_DIR=%~1"
 if "%INSTALL_DIR:~-1%"=="\" set "INSTALL_DIR=%INSTALL_DIR:~0,-1%"
 
-echo Install directory: %INSTALL_DIR%
-echo (Tip: pass a custom path as an argument, e.g. setup_warp_and_nanolize.bat D:\AI)
+set "MODELS_DIR=%INSTALL_DIR%\Models 2"
+if not "%~2"=="" set "MODELS_DIR=%~2"
+if "%MODELS_DIR:~-1%"=="\" set "MODELS_DIR=%MODELS_DIR:~0,-1%"
+
+echo Setup folder  : %INSTALL_DIR%
+echo Models folder : %MODELS_DIR%
+echo (Tip: pass custom paths as args: setup_warp_and_nanolize.bat "G:\AI Stuff" "G:\AI Stuff\Models 2")
 echo.
 
-if not exist "%INSTALL_DIR%" mkdir "%INSTALL_DIR%"
-if errorlevel 1 (
-    echo [ERROR] Could not create install directory: %INSTALL_DIR%
+for %%D in ("%INSTALL_DIR%") do set "TARGET_DRIVE=%%~dD"
+if not exist "%TARGET_DRIVE%\" (
+    echo [ERROR] Drive %TARGET_DRIVE% was not found. Make sure drive %TARGET_DRIVE% is connected
+    echo         or pass a different folder as the first argument.
     pause
     exit /b 1
 )
+
+for %%F in (
+    "%INSTALL_DIR%"
+    "%MODELS_DIR%"
+    "%MODELS_DIR%\huggingface"
+    "%MODELS_DIR%\huggingface\hub"
+    "%MODELS_DIR%\torch"
+    "%MODELS_DIR%\warp-cache"
+    "%MODELS_DIR%\nanolize-assets"
+    "%MODELS_DIR%\pip-cache"
+) do (
+    if not exist "%%~F" mkdir "%%~F"
+    if errorlevel 1 (
+        echo [ERROR] Could not create directory: %%~F
+        pause
+        exit /b 1
+    )
+)
+
+:: Route all model, asset, and cache downloads during setup to MODELS_DIR
+set "HF_HOME=%MODELS_DIR%\huggingface"
+set "HUGGINGFACE_HUB_CACHE=%MODELS_DIR%\huggingface\hub"
+set "TORCH_HOME=%MODELS_DIR%\torch"
+set "WARP_CACHE_PATH=%MODELS_DIR%\warp-cache"
+set "NANOLIZE_ASSETS_DIR=%MODELS_DIR%\nanolize-assets"
+set "PIP_CACHE_DIR=%MODELS_DIR%\pip-cache"
 
 :: ----------------------------------------------------------------------------
 :: Step 1: Check NVIDIA GPU & Driver Version
@@ -154,9 +186,9 @@ if errorlevel 1 (
 echo.
 
 :: ----------------------------------------------------------------------------
-:: Step 3: Clone / Update Repositories
+:: Step 3: Clone / Update Repositories into INSTALL_DIR
 :: ----------------------------------------------------------------------------
-echo [3/7] Downloading GitHub repositories...
+echo [3/7] Downloading GitHub repositories into "%INSTALL_DIR%"...
 
 if exist "%INSTALL_DIR%\warp\.git" (
     echo   Updating NVIDIA/warp...
@@ -190,7 +222,7 @@ echo.
 :: ----------------------------------------------------------------------------
 echo [4/7] Creating Python virtual environment and installing packages...
 
-set "VENV_DIR=%INSTALL_DIR%\venv"
+set "VENV_DIR=%INSTALL_DIR%\venv-warp-nanolize"
 if not exist "%VENV_DIR%\Scripts\python.exe" (
     "%PY_EXE%" -m venv "%VENV_DIR%"
     if errorlevel 1 (
@@ -202,6 +234,18 @@ if not exist "%VENV_DIR%\Scripts\python.exe" (
 
 set "VENV_PY=%VENV_DIR%\Scripts\python.exe"
 set "VENV_PIP=%VENV_DIR%\Scripts\pip.exe"
+
+:: Persist default model/cache paths inside this venv via sitecustomize.py
+set "SITECUSTOM=%VENV_DIR%\Lib\site-packages\sitecustomize.py"
+type nul > "%SITECUSTOM%"
+>> "%SITECUSTOM%" echo import os
+>> "%SITECUSTOM%" echo _MODELS = r"%MODELS_DIR%"
+>> "%SITECUSTOM%" echo os.environ.setdefault("MODELS_DIR", _MODELS)
+>> "%SITECUSTOM%" echo os.environ.setdefault("HF_HOME", os.path.join(_MODELS, "huggingface"))
+>> "%SITECUSTOM%" echo os.environ.setdefault("HUGGINGFACE_HUB_CACHE", os.path.join(_MODELS, "huggingface", "hub"))
+>> "%SITECUSTOM%" echo os.environ.setdefault("TORCH_HOME", os.path.join(_MODELS, "torch"))
+>> "%SITECUSTOM%" echo os.environ.setdefault("WARP_CACHE_PATH", os.path.join(_MODELS, "warp-cache"))
+>> "%SITECUSTOM%" echo os.environ.setdefault("NANOLIZE_ASSETS_DIR", os.path.join(_MODELS, "nanolize-assets"))
 
 "%VENV_PY%" -m pip install --upgrade pip setuptools wheel
 
@@ -293,12 +337,15 @@ echo [7/7] Creating helper scripts and testing NVIDIA Warp on RTX 4080...
 
 set "WARP_TEST=%INSTALL_DIR%\test_warp_gpu.py"
 type nul > "%WARP_TEST%"
+>> "%WARP_TEST%" echo import os
 >> "%WARP_TEST%" echo import time
 >> "%WARP_TEST%" echo import numpy as np
 >> "%WARP_TEST%" echo import warp as wp
 >> "%WARP_TEST%" echo.
 >> "%WARP_TEST%" echo wp.init()
 >> "%WARP_TEST%" echo print("Warp version:", wp.__version__)
+>> "%WARP_TEST%" echo print("Warp cache dir:", wp.config.kernel_cache_dir)
+>> "%WARP_TEST%" echo print("Models dir:", os.environ.get("MODELS_DIR", ""))
 >> "%WARP_TEST%" echo print("CUDA available:", wp.is_cuda_available())
 >> "%WARP_TEST%" echo for dev in wp.get_devices():
 >> "%WARP_TEST%" echo     print("  Device:", dev)
@@ -326,13 +373,21 @@ type nul > "%WARP_TEST%"
 >> "%WARP_TEST%" echo elapsed = time.perf_counter() - t0
 >> "%WARP_TEST%" echo print(f"Simulated {num_particles:,} particles x 100 steps on {wp.get_device()} in {elapsed:.3f}s")
 
-:: Create interactive shell launcher
-set "SHELL_BAT=%INSTALL_DIR%\open_env.bat"
+:: Create interactive shell launcher inside INSTALL_DIR
+set "SHELL_BAT=%INSTALL_DIR%\open_warp_nanolize_env.bat"
 type nul > "%SHELL_BAT%"
 >> "%SHELL_BAT%" echo @echo off
->> "%SHELL_BAT%" echo call "%%~dp0venv\Scripts\activate.bat"
+>> "%SHELL_BAT%" echo set "MODELS_DIR=%MODELS_DIR%"
+>> "%SHELL_BAT%" echo set "HF_HOME=%MODELS_DIR%\huggingface"
+>> "%SHELL_BAT%" echo set "HUGGINGFACE_HUB_CACHE=%MODELS_DIR%\huggingface\hub"
+>> "%SHELL_BAT%" echo set "TORCH_HOME=%MODELS_DIR%\torch"
+>> "%SHELL_BAT%" echo set "WARP_CACHE_PATH=%MODELS_DIR%\warp-cache"
+>> "%SHELL_BAT%" echo set "NANOLIZE_ASSETS_DIR=%MODELS_DIR%\nanolize-assets"
+>> "%SHELL_BAT%" echo set "PIP_CACHE_DIR=%MODELS_DIR%\pip-cache"
+>> "%SHELL_BAT%" echo call "%%~dp0venv-warp-nanolize\Scripts\activate.bat"
 if defined BLENDER_EXE call :append_blender_path "%BLENDER_EXE%" "%SHELL_BAT%"
 >> "%SHELL_BAT%" echo echo Environment active: NVIDIA Warp + Nanolize + Blender + FFmpeg
+>> "%SHELL_BAT%" echo echo Models/cache folder: %%MODELS_DIR%%
 >> "%SHELL_BAT%" echo echo Try: python test_warp_gpu.py  /  nanolize --help  /  blender --version
 >> "%SHELL_BAT%" echo cd /d "%%~dp0"
 >> "%SHELL_BAT%" echo cmd /k
@@ -350,11 +405,13 @@ echo.
 echo ============================================================================
 echo   SETUP COMPLETE
 echo ============================================================================
-echo   Install folder : %INSTALL_DIR%
+echo   Setup folder   : %INSTALL_DIR%
+echo   Models/caches  : %MODELS_DIR%
 echo   Virtual env    : %VENV_DIR%
 echo   NVIDIA Warp    : %INSTALL_DIR%\warp  (run: python test_warp_gpu.py)
 echo   Nanolize repo  : %INSTALL_DIR%\nanolize  (CLI: nanolize --help)
 echo   Agent skills   : nano-code2video ^& nano-coding installed to:
+echo                    - %INSTALL_DIR%\skills
 echo                    - %USERPROFILE%\.claude\skills
 echo                    - %USERPROFILE%\.codex\skills
 echo                    - %USERPROFILE%\.cursor\skills
