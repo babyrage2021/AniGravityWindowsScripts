@@ -296,7 +296,21 @@ call :copy_skills "%USERPROFILE%\.claude\skills"
 call :copy_skills "%USERPROFILE%\.codex\skills"
 call :copy_skills "%USERPROFILE%\.cursor\skills"
 call :copy_skills "%USERPROFILE%\.gemini\antigravity\skills"
-echo   Skills installed to local folder and Claude/Codex/Cursor/Antigravity user paths.
+call :copy_skills "%USERPROFILE%\.gemini\config\skills"
+echo   Skills installed to local folder and Antigravity/Claude/Codex/Cursor user paths.
+
+:: Wire nanolize MCP server into Antigravity global mcp_config.json
+echo   Configuring Antigravity global MCP server ^(nanolize^)...
+set "AGY_MCP_CFG=%USERPROFILE%\.gemini\config\mcp_config.json"
+set "NANOLIZE_EXE=%VENV_DIR%\Scripts\nanolize.exe"
+"%VENV_PY%" -c "import json, pathlib, sys; p=pathlib.Path(sys.argv[1]); p.parent.mkdir(parents=True, exist_ok=True); d=json.loads(p.read_text(encoding='utf-8')) if p.exists() and p.read_text(encoding='utf-8').strip() else {}; d.setdefault('mcpServers', {})['nanolize']={'command': sys.argv[2], 'args': ['serve']}; p.write_text(json.dumps(d, indent=2) + '\n', encoding='utf-8'); print('  Updated', p)" "%AGY_MCP_CFG%" "%NANOLIZE_EXE%"
+
+:: Install nanolize Antigravity plugin if agy CLI is installed
+where agy >nul 2>&1
+if not errorlevel 1 (
+    echo   Installing nanolize plugin in Antigravity CLI...
+    agy plugin install https://github.com/NVlabs/nanolize.git
+)
 echo.
 
 :: ----------------------------------------------------------------------------
@@ -418,10 +432,9 @@ echo   NVIDIA Warp    : %INSTALL_DIR%\warp  (run: python test_warp_gpu.py)
 echo   Nanolize repo  : %INSTALL_DIR%\nanolize  (CLI: nanolize --help)
 echo   Agent skills   : nano-code2video ^& nano-coding installed to:
 echo                    - %INSTALL_DIR%\skills
-echo                    - %USERPROFILE%\.claude\skills
-echo                    - %USERPROFILE%\.codex\skills
-echo                    - %USERPROFILE%\.cursor\skills
-echo                    - %USERPROFILE%\.gemini\antigravity\skills
+echo                    - %USERPROFILE%\.gemini\config\skills ^(Antigravity^)
+echo                    - %USERPROFILE%\.claude\skills / .codex / .cursor
+echo   Antigravity MCP: %USERPROFILE%\.gemini\config\mcp_config.json ^(nanolize^)
 echo   Open shell     : Double-click %SHELL_BAT%
 echo ============================================================================
 pause

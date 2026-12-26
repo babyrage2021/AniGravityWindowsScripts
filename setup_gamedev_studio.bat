@@ -192,7 +192,7 @@ type nul > "%SKILL_INSTALLER%"
 >> "%SKILL_INSTALLER%" echo         shutil.copytree(sd, dest, dirs_exist_ok=True)
 >> "%SKILL_INSTALLER%" echo print("  Installed skills to:", ", ".join(str(t) for t in targets))
 
-"%PY_EXE%" "%SKILL_INSTALLER%" "%STUDIO_DIR%\skills\awesome-gamedev-agent-skills" "%USERPROFILE%\.claude\skills" "%USERPROFILE%\.codex\skills" "%USERPROFILE%\.cursor\skills" "%USERPROFILE%\.gemini\antigravity\skills"
+"%PY_EXE%" "%SKILL_INSTALLER%" "%STUDIO_DIR%\skills\awesome-gamedev-agent-skills" "%USERPROFILE%\.claude\skills" "%USERPROFILE%\.codex\skills" "%USERPROFILE%\.cursor\skills" "%USERPROFILE%\.gemini\antigravity\skills" "%USERPROFILE%\.gemini\config\skills"
 
 :: Also copy Claude-Code-Game-Studios skills to a local bundle (full template stays in STUDIO_DIR\skills\Claude-Code-Game-Studios)
 "%PY_EXE%" "%SKILL_INSTALLER%" "%STUDIO_DIR%\skills\Claude-Code-Game-Studios\.claude\skills" "%STUDIO_DIR%\skills\claude-game-studio-skills-copy"
@@ -217,6 +217,11 @@ if not errorlevel 1 (
 ) else (
     echo   [NOTE] uvx not yet in PATH; after restarting CMD run: uvx mcp-for-blender setup --yes
 )
+
+:: Wire mcp-for-blender into Antigravity global mcp_config.json
+echo   Configuring Antigravity global MCP server ^(blender^)...
+set "AGY_MCP_CFG=%USERPROFILE%\.gemini\config\mcp_config.json"
+"%PY_EXE%" -c "import json, pathlib, sys; p=pathlib.Path(sys.argv[1]); p.parent.mkdir(parents=True, exist_ok=True); d=json.loads(p.read_text(encoding='utf-8')) if p.exists() and p.read_text(encoding='utf-8').strip() else {}; d.setdefault('mcpServers', {})['blender']={'command': 'uvx', 'args': ['mcp-for-blender']}; p.write_text(json.dumps(d, indent=2) + '\n', encoding='utf-8'); print('  Updated', p)" "%AGY_MCP_CFG%"
 
 :: Download latest Windows installer for Genex Desktop if published on GitHub Releases
 call :download_win_release "genex-games/genex-desktop" "%STUDIO_DIR%\installers"
@@ -368,10 +373,10 @@ echo ===========================================================================
 echo   Studio root   : %STUDIO_DIR%
 echo   Models/caches : %MODELS_DIR%
 echo.
-echo   1. Agent Skills installed globally ^(Claude/Codex/Cursor/Antigravity^):
+echo   1. Agent Skills installed globally ^(Antigravity/Claude/Codex/Cursor^):
 echo      - awesome-gamedev-agent-skills ^(router + all engine/design skills^)
 echo      - Claude-Code-Game-Studios template: %STUDIO_DIR%\skills\Claude-Code-Game-Studios
-echo   2. MCP Servers ^& Engine Bridges:
+echo   2. MCP Servers ^& Engine Bridges ^(Antigravity mcp_config.json updated^):
 echo      - Blender MCP : %STUDIO_DIR%\mcps\mcp-for-blender ^(install addon in Blender^)
 echo      - Unity MCP   : %STUDIO_DIR%\mcps\unity-mcp
 echo      - Unreal MCP  : %STUDIO_DIR%\mcps\Unreal_mcp
