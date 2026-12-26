@@ -90,7 +90,8 @@ if errorlevel 1 (
     where npm >nul 2>&1
     if not errorlevel 1 (
         echo   Installing pnpm globally...
-        call npm install -g pnpm
+        call npm install -g --allow-scripts=pnpm pnpm
+        if errorlevel 1 call npm install -g pnpm
         call :refresh_path
     )
 ) else (
@@ -103,17 +104,13 @@ echo.
 :: ----------------------------------------------------------------------------
 echo [2/5] Downloading ai-pose-gallery-zh ^(14,022 HD reference images^)...
 
-if exist "%GALLERY_DIR%\.git" (
-    echo   Updating existing repo at "%GALLERY_DIR%"...
-    git -C "%GALLERY_DIR%" pull --ff-only
-) else (
-    echo   Cloning https://github.com/anhao/ai-pose-gallery-zh.git...
-    git clone --depth 1 https://github.com/anhao/ai-pose-gallery-zh.git "%GALLERY_DIR%"
-    if errorlevel 1 (
-        echo [ERROR] Failed to clone anhao/ai-pose-gallery-zh.
-        pause
-        exit /b 1
-    )
+call :fetch_pose_gallery
+if errorlevel 1 (
+    echo [ERROR] Failed to download anhao/ai-pose-gallery-zh.
+    echo         Check your internet connection and re-run setup_ai_pose_gallery.bat
+    echo         ^(ZIP fallback supports automatic resume^).
+    pause
+    exit /b 1
 )
 echo.
 
@@ -190,6 +187,57 @@ exit /b 0
 :: ============================================================================
 :: Helper Subroutines
 :: ============================================================================
+
+:fetch_pose_gallery
+if exist "%GALLERY_DIR%\.git" (
+    echo   Updating existing repo at "%GALLERY_DIR%"...
+    git -C "%GALLERY_DIR%" -c http.version=HTTP/1.1 -c http.postBuffer=524288000 pull --ff-only
+    exit /b 0
+)
+if exist "%GALLERY_DIR%\package.json" (
+    echo   Existing download found at "%GALLERY_DIR%".
+    exit /b 0
+)
+
+set "ZIP_FILE=%MODELS_DIR%\ai-pose-gallery-zh-main.zip"
+if exist "%ZIP_FILE%" goto :resume_gallery_zip
+
+:: Try shallow git clone with HTTP/1.1 + large buffer + no low-speed timeout (up to 2 tries)
+for /l %%T in (1,1,2) do (
+    if not exist "%GALLERY_DIR%\package.json" (
+        if exist "%GALLERY_DIR%" rmdir /s /q "%GALLERY_DIR%" >nul 2>&1
+        echo   Git clone attempt %%T/2 ^(HTTP/1.1 + large buffer for 14,022 images^)...
+        git -c http.version=HTTP/1.1 -c http.postBuffer=524288000 -c http.lowSpeedLimit=0 -c http.lowSpeedTime=999999 -c core.compression=0 clone --depth 1 https://github.com/anhao/ai-pose-gallery-zh.git "%GALLERY_DIR%"
+    )
+)
+if exist "%GALLERY_DIR%\package.json" exit /b 0
+
+:: Fallback: resumable HTTP ZIP download with curl.exe (-C -)
+echo.
+echo   [NOTE] Git pack stream disconnected ^(common on multi-GB GitHub image repos^).
+echo          Switching to resumable ZIP download via curl ^(supports resume on re-run^)...
+:resume_gallery_zip
+for /l %%R in (1,1,5) do (
+    echo   ZIP download attempt %%R/5...
+    curl.exe -L -C - --retry 5 --retry-delay 5 -o "%ZIP_FILE%" "https://github.com/anhao/ai-pose-gallery-zh/archive/refs/heads/main.zip"
+    if not errorlevel 1 goto :extract_gallery_zip
+)
+exit /b 1
+
+:extract_gallery_zip
+echo   Extracting "%ZIP_FILE%" ^(this may take a couple of minutes for 14,022 images^)...
+if exist "%MODELS_DIR%\ai-pose-gallery-zh-main" rmdir /s /q "%MODELS_DIR%\ai-pose-gallery-zh-main"
+tar -xf "%ZIP_FILE%" -C "%MODELS_DIR%"
+if errorlevel 1 (
+    powershell -NoProfile -Command "Expand-Archive -Path '%ZIP_FILE%' -DestinationPath '%MODELS_DIR%' -Force"
+)
+if exist "%MODELS_DIR%\ai-pose-gallery-zh-main\package.json" (
+    if exist "%GALLERY_DIR%" rmdir /s /q "%GALLERY_DIR%"
+    move "%MODELS_DIR%\ai-pose-gallery-zh-main" "%GALLERY_DIR%" >nul
+    del /q "%ZIP_FILE%" >nul 2>&1
+    exit /b 0
+)
+exit /b 1
 
 :wire_mcp_configs
 set "MCP_SCRIPT=%BASE_DIR%\wire_pose_gallery_mcp.py"
