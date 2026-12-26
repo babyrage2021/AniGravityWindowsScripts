@@ -123,18 +123,19 @@ if errorlevel 1 (
     echo   Git: OK
 )
 
-:: --- Python 3.11+ (prefer 3.12) ---
+:: --- Python 3.11 / 3.12 (preferred for warp-lang[examples] / usd-core / nanolize wheels) ---
 call :find_python
 if not defined PY_EXE (
     if "%HAS_WINGET%"=="1" (
-        echo   Installing Python 3.12 via winget...
+        echo   Python 3.11/3.12 not found ^(newer versions like 3.15 lack usd-core wheels^).
+        echo   Installing Python 3.12 side-by-side via winget...
         winget install --id Python.Python.3.12 -e --source winget --accept-package-agreements --accept-source-agreements
         call :refresh_path
         call :find_python
     )
 )
 if not defined PY_EXE (
-    echo [ERROR] Python 3.11+ was not found. Install Python 3.12 from https://www.python.org/downloads/
+    echo [ERROR] Python 3.11 or 3.12 was not found. Install Python 3.12 from https://www.python.org/downloads/
     echo         and re-run this script.
     pause
     exit /b 1
@@ -223,6 +224,7 @@ echo.
 echo [4/7] Creating Python virtual environment and installing packages...
 
 set "VENV_DIR=%INSTALL_DIR%\venv-warp-nanolize"
+if exist "%VENV_DIR%\Scripts\python.exe" call :check_existing_venv
 if not exist "%VENV_DIR%\Scripts\python.exe" (
     "%PY_EXE%" -m venv "%VENV_DIR%"
     if errorlevel 1 (
@@ -253,6 +255,10 @@ type nul > "%SITECUSTOM%"
 if %DRIVER_MAJOR% GEQ 580 (
     echo   Installing NVIDIA Warp [examples] ^(CUDA 13.4 wheel from PyPI^)...
     "%VENV_PIP%" install --upgrade "warp-lang[examples]"
+    if errorlevel 1 (
+        echo   [WARN] warp-lang[examples] failed; installing core warp-lang + example helpers...
+        "%VENV_PIP%" install --upgrade warp-lang matplotlib pillow psutil pyglet
+    )
 ) else (
     call :install_warp_cu12
 )
@@ -425,6 +431,14 @@ exit /b 0
 :: Helper Subroutines
 :: ============================================================================
 
+:check_existing_venv
+"%VENV_DIR%\Scripts\python.exe" -c "import sys; raise SystemExit(0 if sys.version_info[:2] in ((3,11),(3,12)) else 1)" >nul 2>&1
+if errorlevel 1 (
+    echo   [NOTE] Existing venv uses an incompatible Python version; recreating with Python 3.12...
+    rmdir /s /q "%VENV_DIR%"
+)
+exit /b 0
+
 :install_warp_cu12
 echo   Querying latest NVIDIA Warp +cu12 Windows wheel from GitHub Releases...
 set "CU12_URL="
@@ -432,10 +446,15 @@ for /f "usebackq delims=" %%U in (`powershell -NoProfile -Command "$r=Invoke-Res
 if defined CU12_URL (
     echo   Installing CUDA 12 wheel: !CU12_URL!
     "%VENV_PIP%" install --upgrade "warp-lang[examples] @ !CU12_URL!"
+    if not errorlevel 1 exit /b 0
+    echo   [WARN] warp-lang[examples] extra failed ^(likely usd-core^); installing core CUDA 12 wheel + helpers...
+    "%VENV_PIP%" install --upgrade "!CU12_URL!" matplotlib pillow psutil pyglet
     exit /b !errorlevel!
 )
 echo   [WARN] Could not resolve +cu12 wheel URL from GitHub API; installing default PyPI wheel...
 "%VENV_PIP%" install --upgrade "warp-lang[examples]"
+if not errorlevel 1 exit /b 0
+"%VENV_PIP%" install --upgrade warp-lang matplotlib pillow psutil pyglet
 exit /b %errorlevel%
 
 :append_blender_path
@@ -452,7 +471,7 @@ exit /b 0
 
 :find_python
 set "PY_EXE="
-for %%V in (3.12 3.13 3.11) do (
+for %%V in (3.12 3.11) do (
     if not defined PY_EXE call :try_py_launcher %%V
 )
 if defined PY_EXE exit /b 0
@@ -465,7 +484,7 @@ for %%P in (
     if not defined PY_EXE if exist "%%~P" set "PY_EXE=%%~P"
 )
 if defined PY_EXE exit /b 0
-for /f "usebackq delims=" %%P in (`python -c "import sys; print(sys.executable) if (sys.version_info.major==3 and sys.version_info.minor in range(11,25)) else sys.exit(1)" 2^>nul`) do set "PY_EXE=%%P"
+for /f "usebackq delims=" %%P in (`python -c "import sys; print(sys.executable) if sys.version_info[:2] in ((3,11),(3,12)) else sys.exit(1)" 2^>nul`) do set "PY_EXE=%%P"
 exit /b 0
 
 :try_py_launcher
