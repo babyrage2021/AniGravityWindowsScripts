@@ -100,3 +100,16 @@ setup_qwen_image_21.bat
 :: or pass an existing ComfyUI directory:
 setup_qwen_image_21.bat "G:\AI Stuff" "G:\AI Stuff\Models 2" "G:\AI Stuff\ComfyUI"
 ```
+
+---
+
+### 7. `setup_noca.bat`
+Downloads and configures **NVIDIA NOCA** ([NVIDIA/NOCA](https://github.com/NVIDIA/NOCA) — NVIDIA-Labs Open Computer Agent, Apache 2.0) for Windows via **WSL2 + Docker Desktop**.
+
+- Checks/installs **Git**, **Docker Desktop** (default Windows location), and **WSL2 Ubuntu**.
+- Installs the latest **`noca`** CLI inside WSL2 Ubuntu (via NVIDIA's official release `install.sh`), adds `$HOME/.local/bin` & `DOCKER_HOST` to `~/.bashrc`, and verifies `noca version`.
+- Clones `NVIDIA/NOCA` into `G:\AI Stuff\NOCA\repo`, downloads & extracts the **Windows target controllers** (`noca-controllers-windows-*.zip`) into `G:\AI Stuff\NOCA\windows-controllers\`, syncs any NOCA skills into Antigravity (`~/.gemini/config/skills`), and creates `G:\AI Stuff\NOCA\open_noca_wsl.bat`.
+
+```bat
+setup_noca.bat
+```
