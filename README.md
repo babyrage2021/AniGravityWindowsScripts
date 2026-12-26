@@ -127,3 +127,15 @@ Downloads and configures **AI Pose Gallery & Character Studio** ([anhao/ai-pose-
 ```bat
 setup_ai_pose_gallery.bat
 ```
+
+---
+
+### 9. `setup_blender_skills.bat`
+Downloads and configures **[arjun988/blender-skills](https://github.com/arjun988/blender-skills)** (94 specialist Blender MCP skills covering hard-surface modeling, sculpting, retopology, UV unwrapping, PBR shading, rigging, optimization, and Unity/Unreal/Godot export).
+
+- Clones the 94-skill library to `G:\AI Stuff\GameDevStudio\skills\blender-skills` and verifies the `blender` (`uvx mcp-for-blender`) MCP entry in Antigravity (`~/.gemini/config/mcp_config.json`).
+- Lets you choose between **Router Only Globally (`blender-director`, recommended — zero prompt bloat)**, **Per-Project Only** (creates drag-and-drop `G:\AI Stuff\GameDevStudio\add_blender_skills_to_project.bat`), or **All 94 Skills Globally**.
+
+```bat
+setup_blender_skills.bat
+```
