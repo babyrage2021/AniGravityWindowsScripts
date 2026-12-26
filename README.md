@@ -153,3 +153,16 @@ Downloads and configures the 4 curated 3D extras into `G:\AI Stuff\3DExtras` wit
 ```bat
 setup_3d_extras.bat
 ```
+
+---
+
+### 11. 2-PC LAN Bridge (`setup_design_worker_lan.bat` + `connect_main_pc.sh`)
+Connects your **Home Theater PC** (Antigravity Manager + Coding) to your **Windows RTX 4080 Main PC** (3D/Design Worker) over encrypted SSH on your home LAN:
+
+- **On Windows RTX 4080 Main PC:** Run `setup_design_worker_lan.bat` **as Administrator** once to enable Windows built-in OpenSSH Server (TCP 22, Private LAN only), optionally install your Home Theater PC SSH key, and generate `G:\AI Stuff\start_design_worker.bat`.
+- **On Home Theater Linux PC:**
+  ```bash
+  ./connect_main_pc.sh setup   # generates SSH key, saves Main PC IP/user, wires Antigravity Blender MCP
+  ./connect_main_pc.sh tunnel  # forwards Blender (:9876), ComfyUI (:8188), Gradio (:7860), Ollama (:11434)
+  ./connect_main_pc.sh status  # shows which forwarded Main PC services are live
+  ```
