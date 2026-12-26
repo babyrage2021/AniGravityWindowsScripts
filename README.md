@@ -113,3 +113,17 @@ Downloads and configures **NVIDIA NOCA** ([NVIDIA/NOCA](https://github.com/NVIDI
 ```bat
 setup_noca.bat
 ```
+
+---
+
+### 8. `setup_ai_pose_gallery.bat`
+Downloads and configures **AI Pose Gallery & Character Studio** ([anhao/ai-pose-gallery-zh](https://github.com/anhao/ai-pose-gallery-zh)) — 14,022 local HD character/pose/depth-map/costume/portrait reference images with English/Chinese/Thai UI.
+
+- Clones all 14,022 local reference images into `G:\AI Stuff\Models 2\ai-pose-gallery-zh`.
+- Junction-links the native **ComfyUI custom node plugin** (`PoseGalleryNode`, `CostumeGalleryNode`, `PortraitGalleryNode`, `CharacterRecipeNode`) straight into `G:\AI Stuff\ComfyUI\custom_nodes\ai-pose-gallery-zh` (pairs directly with `setup_qwen_image_21.bat`).
+- Registers the `ai-pose-gallery` Streamable HTTP MCP server (`https://ai-pose-gallery.anhao.app/mcp`) in Antigravity (`~/.gemini/config/mcp_config.json`) and OpenCode.
+- Installs local Web Studio dependencies (`pnpm install`) and creates `G:\AI Stuff\launch_ai_pose_gallery.bat` (`http://localhost:5173`, connects directly to local ComfyUI).
+
+```bat
+setup_ai_pose_gallery.bat
+```
