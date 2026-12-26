@@ -51,7 +51,7 @@ for %%F in (
     "%MODELS_DIR%\pip-cache"
 ) do (
     if not exist "%%~F" mkdir "%%~F"
-    if errorlevel 1 (
+    if not exist "%%~F" (
         echo [ERROR] Could not create directory: %%~F
         pause
         exit /b 1

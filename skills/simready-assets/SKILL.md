@@ -12,7 +12,7 @@ description: >-
 
 Dataset: `https://huggingface.co/datasets/nvidia/simready-assets` (3,285 USD assets, ~506 GB total, CC BY 4.0).
 
-**NEVER bulk-download or git-clone the full 506 GB dataset.** Always search the local catalog index first and download only the specific asset folders needed for the current scene into `G:\AI Stuff\Models 2\simready-assets` (or `$SIMREADY_ASSETS_DIR`).
+Assets live locally in `G:\AI Stuff\Models 2\simready-assets` (or `$SIMREADY_ASSETS_DIR`). Always search the local catalog index first; if an asset is marked `[LOCAL]`, use it directly without re-downloading. If an asset is `[REMOTE]`, fetch it on demand with `fetch` (or sync the full library with `fetch-all`).
 
 ## CLI Tool Location
 

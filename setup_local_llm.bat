@@ -37,7 +37,7 @@ if not exist "%TARGET_DRIVE%\" (
 
 for %%F in ("%BASE_DIR%" "%LOCAL_DIR%" "%MODELS_DIR%" "%OLLAMA_MODELS_DIR%") do (
     if not exist "%%~F" mkdir "%%~F"
-    if errorlevel 1 (
+    if not exist "%%~F" (
         echo [ERROR] Could not create directory: %%~F
         pause
         exit /b 1

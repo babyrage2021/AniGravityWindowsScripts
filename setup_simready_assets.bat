@@ -1,19 +1,21 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
 
-title NVIDIA SimReady Assets Skill & On-Demand CLI Setup (Windows)
+title NVIDIA SimReady Assets Skill + Full Dataset Setup (Windows)
 
 echo ============================================================================
-echo   NVIDIA SimReady Assets Skill ^& On-Demand CLI Setup (3,285 CC BY 4.0 USDs)
+echo   NVIDIA SimReady Assets Skill + Full Dataset Setup (3,285 CC BY 4.0 USDs)
 echo ============================================================================
 echo.
 echo This script installs:
 echo   1. The simready-assets Agent Skill ^(Antigravity/Claude/Codex/Cursor^)
-echo   2. On-demand search, fetch, inspect ^& Blender USD-to-GLB/FBX converter CLI
-echo   3. Builds ONLY the lightweight ~250 KB catalog index ^(does NOT download 506 GB^)
+echo   2. Search, fetch, inspect ^& Blender USD-to-GLB/FBX converter CLI
+echo   3. Local catalog index + FULL NVIDIA SimReady Assets download ^(~506 GB^)
+echo      ^(supports automatic resume if stopped or interrupted^)
 echo.
-echo Assets download on demand into: G:\AI Stuff\Models 2\simready-assets
-echo Helper scripts live in        : G:\AI Stuff\SimReady
+echo Full dataset downloads into : G:\AI Stuff\Models 2\simready-assets
+echo Helper scripts live in      : G:\AI Stuff\SimReady
+echo ^(Tip: pass --index-only as 3rd arg to skip the 506 GB full download.^)
 echo.
 
 set "SCRIPT_DIR=%~dp0"
@@ -55,7 +57,7 @@ for %%F in (
     "%MODELS_DIR%\pip-cache"
 ) do (
     if not exist "%%~F" mkdir "%%~F"
-    if errorlevel 1 (
+    if not exist "%%~F" (
         echo [ERROR] Could not create directory: %%~F
         pause
         exit /b 1
@@ -65,12 +67,13 @@ for %%F in (
 set "HF_HOME=%MODELS_DIR%\huggingface"
 set "HUGGINGFACE_HUB_CACHE=%MODELS_DIR%\huggingface\hub"
 set "PIP_CACHE_DIR=%MODELS_DIR%\pip-cache"
+set "HF_HUB_ENABLE_HF_TRANSFER=1"
 setx SIMREADY_ASSETS_DIR "%SIMREADY_ASSETS_DIR%" >nul
 
 :: ----------------------------------------------------------------------------
 :: Step 1: Select Python 3.11/3.12 & Venv (reuse venv-warp-nanolize if present)
 :: ----------------------------------------------------------------------------
-echo [1/4] Preparing Python environment...
+echo [1/5] Preparing Python environment...
 
 set "USE_VENV=%SIMREADY_HOME%\venv-simready"
 if exist "%BASE_DIR%\venv-warp-nanolize\Scripts\python.exe" call :check_warp_venv
@@ -93,7 +96,7 @@ if not exist "%USE_VENV%\Scripts\python.exe" (
     )
     echo   Creating venv at "%USE_VENV%"...
     "%PY_EXE%" -m venv "%USE_VENV%"
-    if errorlevel 1 (
+    if not exist "%USE_VENV%\Scripts\python.exe" (
         echo [ERROR] Failed to create venv at "%USE_VENV%".
         pause
         exit /b 1
@@ -104,8 +107,8 @@ set "VENV_PY=%USE_VENV%\Scripts\python.exe"
 set "VENV_PIP=%USE_VENV%\Scripts\pip.exe"
 echo   Using Python: %VENV_PY%
 
-echo   Installing huggingface_hub ^(and usd-core if missing^)...
-"%VENV_PIP%" install --upgrade huggingface_hub
+echo   Installing huggingface_hub + hf_transfer ^(and usd-core if missing^)...
+"%VENV_PIP%" install --upgrade huggingface_hub hf_transfer
 "%VENV_PY%" -c "import pxr" >nul 2>&1
 if errorlevel 1 (
     "%VENV_PIP%" install --upgrade usd-core
@@ -116,7 +119,7 @@ echo.
 :: ----------------------------------------------------------------------------
 :: Step 2: Install simready-assets Skill to Antigravity & Other Agents
 :: ----------------------------------------------------------------------------
-echo [2/4] Installing simready-assets skill...
+echo [2/5] Installing simready-assets skill...
 
 call :copy_simready_skill "%SIMREADY_HOME%\skill"
 call :copy_simready_skill "%USERPROFILE%\.gemini\config\skills"
@@ -128,9 +131,9 @@ echo   Installed to Antigravity ^(~/.gemini/config/skills^) and Claude/Codex/Cur
 echo.
 
 :: ----------------------------------------------------------------------------
-:: Step 3: Create simready.bat CLI Wrapper in G:\AI Stuff\SimReady
+:: Step 3: Create simready.bat & resume_simready_full_download.bat Wrappers
 :: ----------------------------------------------------------------------------
-echo [3/4] Creating CLI helper wrapper ^(%SIMREADY_HOME%\simready.bat^)...
+echo [3/5] Creating CLI ^& resume wrappers in "%SIMREADY_HOME%"...
 
 set "CLI_BAT=%SIMREADY_HOME%\simready.bat"
 type nul > "%CLI_BAT%"
@@ -138,17 +141,41 @@ type nul > "%CLI_BAT%"
 >> "%CLI_BAT%" echo set "SIMREADY_ASSETS_DIR=%SIMREADY_ASSETS_DIR%"
 >> "%CLI_BAT%" echo set "HF_HOME=%MODELS_DIR%\huggingface"
 >> "%CLI_BAT%" echo set "HUGGINGFACE_HUB_CACHE=%MODELS_DIR%\huggingface\hub"
+>> "%CLI_BAT%" echo set "HF_HUB_ENABLE_HF_TRANSFER=1"
 >> "%CLI_BAT%" echo "%VENV_PY%" "%SIMREADY_HOME%\skill\simready-assets\scripts\simready_tool.py" %%*
+
+set "RESUME_BAT=%SIMREADY_HOME%\resume_simready_full_download.bat"
+type nul > "%RESUME_BAT%"
+>> "%RESUME_BAT%" echo @echo off
+>> "%RESUME_BAT%" echo title Resume NVIDIA SimReady Assets Full Download (506 GB)
+>> "%RESUME_BAT%" echo call "%CLI_BAT%" fetch-all --workers 8 --retries 20
+>> "%RESUME_BAT%" echo pause
 echo   Created: %CLI_BAT%
+echo   Created: %RESUME_BAT%
 echo.
 
 :: ----------------------------------------------------------------------------
-:: Step 4: Build Lightweight Catalog Index (~250 KB for all 3,285 assets)
+:: Step 4: Build Local Catalog Index (~250 KB for all 3,285 assets)
 :: ----------------------------------------------------------------------------
-echo [4/4] Building local SimReady catalog index ^(metadata only, ~250 KB^)...
+echo [4/5] Building local SimReady catalog index...
 "%VENV_PY%" "%SIMREADY_HOME%\skill\simready-assets\scripts\simready_tool.py" --dir "%SIMREADY_ASSETS_DIR%" index
 if errorlevel 1 (
     echo   [WARN] Could not build index right now. Run later: "%CLI_BAT%" index
+)
+echo.
+
+:: ----------------------------------------------------------------------------
+:: Step 5: Download Full NVIDIA SimReady Assets Dataset (~506 GB, auto-resume)
+:: ----------------------------------------------------------------------------
+if /i "%~3"=="--index-only" (
+    echo [5/5] Skipping full 506 GB download ^(--index-only specified^).
+) else (
+    echo [5/5] Downloading FULL NVIDIA SimReady Assets dataset ^(~506 GB, 3,285 models^)...
+    echo       Target: %SIMREADY_ASSETS_DIR%
+    echo       You can press Ctrl+C anytime and resume later via:
+    echo       %RESUME_BAT%
+    echo.
+    "%VENV_PY%" "%SIMREADY_HOME%\skill\simready-assets\scripts\simready_tool.py" --dir "%SIMREADY_ASSETS_DIR%" fetch-all --workers 8 --retries 20
 )
 
 echo.
@@ -156,13 +183,13 @@ echo ===========================================================================
 echo   NVIDIA SIMREADY ASSETS SETUP COMPLETE
 echo ============================================================================
 echo   Skill installed : %USERPROFILE%\.gemini\config\skills\simready-assets
-echo   Asset cache dir : %SIMREADY_ASSETS_DIR%
+echo   Asset library   : %SIMREADY_ASSETS_DIR%
 echo   CLI wrapper     : %CLI_BAT%
+echo   Resume download : %RESUME_BAT%
 echo.
 echo   Quick examples:
 echo     "%CLI_BAT%" categories
 echo     "%CLI_BAT%" search "office chair"
-echo     "%CLI_BAT%" fetch appliance_microwave_a01
 echo     "%CLI_BAT%" inspect appliance_microwave_a01
 echo     "%CLI_BAT%" convert appliance_microwave_a01 --format glb --out microwave.glb
 echo ============================================================================

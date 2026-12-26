@@ -163,6 +163,58 @@ def cmd_search(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_fetch_all(args: argparse.Namespace) -> int:
+    try:
+        from huggingface_hub import snapshot_download
+    except ImportError as exc:
+        raise SystemExit(
+            "huggingface_hub is required. Install with: pip install huggingface_hub"
+        ) from exc
+
+    os.environ.setdefault("HF_HUB_ENABLE_HF_TRANSFER", "1")
+    assets_dir = get_assets_dir(args.dir)
+    assets_dir.mkdir(parents=True, exist_ok=True)
+
+    usage = shutil.disk_usage(assets_dir)
+    free_gb = usage.free / (1024**3)
+    print(f"Target folder : {assets_dir}")
+    print(f"Free space    : {free_gb:.1f} GB (full dataset is ~506 GB)")
+    if free_gb < 520:
+        print(
+            "[WARN] Less than 520 GB free on target drive! Download will resume if you free space later."
+        )
+
+    import time
+
+    max_retries = max(1, args.retries)
+    for attempt in range(1, max_retries + 1):
+        try:
+            print(
+                f"[FULL DOWNLOAD] Attempt {attempt}/{max_retries} — syncing all 3,285 assets from {REPO_ID}..."
+            )
+            snapshot_download(
+                repo_id=REPO_ID,
+                repo_type="dataset",
+                local_dir=str(assets_dir),
+                max_workers=args.workers,
+            )
+            print(f"[OK] Full NVIDIA SimReady Assets dataset synced to: {assets_dir}")
+            return 0
+        except KeyboardInterrupt:
+            print("\n[PAUSED] Interrupted by user. Re-run anytime to resume where it left off.")
+            return 130
+        except Exception as exc:
+            print(f"[WARN] Download interrupted on attempt {attempt}: {exc}")
+            if attempt < max_retries:
+                wait_s = min(60, 10 * attempt)
+                print(f"  Retrying in {wait_s}s (progress is cached and will resume automatically)...")
+                time.sleep(wait_s)
+            else:
+                print("[ERROR] Max retries reached. Re-run resume_simready_full_download.bat to continue.")
+                return 1
+    return 1
+
+
 def cmd_fetch(args: argparse.Namespace) -> int:
     try:
         from huggingface_hub import snapshot_download
@@ -384,6 +436,10 @@ def main() -> int:
     p_fetch.add_argument("asset_ids", nargs="+", help="One or more asset IDs from search")
     p_fetch.add_argument("--force", action="store_true", help="Re-download even if already cached")
 
+    p_all = sub.add_parser("fetch-all", help="Download the full ~506 GB dataset with auto-resume")
+    p_all.add_argument("--workers", type=int, default=8, help="Parallel download workers (default: 8)")
+    p_all.add_argument("--retries", type=int, default=10, help="Auto-retry count on network drop (default: 10)")
+
     p_inspect = sub.add_parser("inspect", help="Inspect a downloaded asset's USD bounds, physics & license")
     p_inspect.add_argument("asset_id", help="Downloaded asset ID")
 
@@ -400,6 +456,7 @@ def main() -> int:
         "categories": cmd_categories,
         "search": cmd_search,
         "fetch": cmd_fetch,
+        "fetch-all": cmd_fetch_all,
         "inspect": cmd_inspect,
         "convert": cmd_convert,
         "list-local": cmd_list_local,

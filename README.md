@@ -75,7 +75,7 @@ switch_ai_mode.bat status
 Installs the **NVIDIA SimReady Assets** Agent Skill (`3,285` CC BY 4.0 OpenUSD 3D models with PBR materials & physics colliders) and an on-demand CLI (`simready_tool.py` / `G:\AI Stuff\SimReady\simready.bat`).
 
 - Installs the skill globally to Antigravity (`%USERPROFILE%\.gemini\config\skills\simready-assets`) and Claude/Codex/Cursor.
-- Builds **only** the ~250 KB catalog index (`G:\AI Stuff\Models 2\simready-assets\index.json`) — never bulk-downloads the 506 GB dataset.
+- Builds the catalog index (`G:\AI Stuff\Models 2\simready-assets\index.json`) and downloads the **full ~506 GB dataset** into `G:\AI Stuff\Models 2\simready-assets` using parallel `hf_transfer` with automatic resume (creates `G:\AI Stuff\SimReady\resume_simready_full_download.bat` in case you pause/reboot; pass `--index-only` as 3rd arg to skip the full download).
 - Lets you or your AI agent search, download individual assets on demand into `G:\AI Stuff\Models 2\simready-assets`, inspect USD bounds/physics/licenses, and convert `.usd` -> `.glb` / `.fbx` / `.blend` via Blender 4.5 LTS while automatically logging CC BY 4.0 attribution.
 
 ```bat
