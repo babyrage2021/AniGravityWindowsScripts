@@ -30,13 +30,22 @@ if "%BASE_DIR:~-1%"=="\" set "BASE_DIR=%BASE_DIR:~0,-1%"
 if not exist "%BASE_DIR%" mkdir "%BASE_DIR%" >nul 2>&1
 
 :: ----------------------------------------------------------------------------
-:: Step 1: Install & Start Windows Built-in OpenSSH Server
+:: Step 1: Install & Start OpenSSH Server (Windows Capability -> winget fallback)
 :: ----------------------------------------------------------------------------
-echo [1/4] Enabling Windows built-in OpenSSH Server ^(sshd^)...
+echo [1/4] Enabling OpenSSH Server ^(sshd^)...
 
-powershell -NoProfile -Command "$cap = Get-WindowsCapability -Online | Where-Object Name -like 'OpenSSH.Server*'; if ($cap.State -ne 'Installed') { Write-Host '  Installing OpenSSH.Server capability...'; Add-WindowsCapability -Online -Name $cap.Name | Out-Null } else { Write-Host '  OpenSSH.Server already installed.' }"
+powershell -NoProfile -Command "if (-not (Get-Service sshd -ErrorAction SilentlyContinue)) { $cap = Get-WindowsCapability -Online | Where-Object Name -like 'OpenSSH.Server*'; if ($cap -and $cap.State -ne 'Installed') { Write-Host '  Trying Windows Optional Feature (OpenSSH.Server)...'; try { Add-WindowsCapability -Online -Name $cap.Name -ErrorAction Stop | Out-Null } catch { Write-Host ('  [NOTE] Windows Optional Feature failed: ' + $_.Exception.Message) } } }"
 
-powershell -NoProfile -Command "Set-Service -Name sshd -StartupType Automatic; Start-Service sshd; Write-Host '  sshd service:' (Get-Service sshd).Status"
+powershell -NoProfile -Command "if (Get-Service sshd -ErrorAction SilentlyContinue) { exit 0 } else { exit 1 }"
+if errorlevel 1 (
+    echo   Windows capability did not register sshd -- installing Microsoft.OpenSSH.Preview via winget...
+    winget install --id Microsoft.OpenSSH.Preview -e --source winget --accept-package-agreements --accept-source-agreements --override "ADDLOCAL=Server"
+    if exist "C:\Program Files\OpenSSH\install-sshd.ps1" (
+        powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Program Files\OpenSSH\install-sshd.ps1"
+    )
+)
+
+powershell -NoProfile -Command "if (Get-Service sshd -ErrorAction SilentlyContinue) { Set-Service -Name sshd -StartupType Automatic; Start-Service sshd; Write-Host '  sshd service:' (Get-Service sshd).Status } else { Write-Host '  [ERROR] sshd service still not found. Install OpenSSH Server via Settings -> System -> Optional features.' }"
 
 :: Allow TCP 22 on Private LAN profile only
 powershell -NoProfile -Command "$rule = Get-NetFirewallRule -Name 'OpenSSH-Server-In-TCP-LAN' -ErrorAction SilentlyContinue; if (-not $rule) { New-NetFirewallRule -Name 'OpenSSH-Server-In-TCP-LAN' -DisplayName 'OpenSSH Server (Private LAN)' -Enabled True -Direction Inbound -Protocol TCP -Action Allow -LocalPort 22 -Profile Private | Out-Null; Write-Host '  Firewall rule created (TCP 22, Private LAN only).' } else { Write-Host '  Firewall rule already active.' }"
