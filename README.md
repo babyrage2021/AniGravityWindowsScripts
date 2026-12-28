@@ -166,3 +166,16 @@ Connects your **Home Theater PC** (Antigravity Manager + Coding) to your **Windo
   ./connect_main_pc.sh tunnel  # forwards Blender (:9876), ComfyUI (:8188), Gradio (:7860), Ollama (:11434)
   ./connect_main_pc.sh status  # shows which forwarded Main PC services are live
   ```
+
+---
+
+### 12. `setup_rea.bat`
+Installs **[morluto/rea](https://github.com/morluto/rea)** (*Reverse Engineer Anything*, MIT) from official upstream sources (`morluto/rea` + `rea-agents` npm package) into `G:\AI Stuff\REA`.
+
+- Checks/installs Git and Node.js LTS (default Windows locations) and installs `rea-agents@latest` globally.
+- Optional prompt to install **OpenJDK 21** + official **NSA Ghidra** (sets `GHIDRA_INSTALL_DIR` automatically) for native binary analysis.
+- Syncs official REA skills into Antigravity (`~/.gemini/config/skills`) and launches the official `npx rea-agents@latest setup` wizard to back up and wire your MCP config cleanly.
+
+```bat
+setup_rea.bat
+```
