@@ -179,3 +179,16 @@ Installs **[morluto/rea](https://github.com/morluto/rea)** (*Reverse Engineer An
 ```bat
 setup_rea.bat
 ```
+
+---
+
+### 13. `setup_skillspector.bat`
+Installs **[NVIDIA/SkillSpector](https://github.com/NVIDIA/SkillSpector)** (Apache 2.0) — NVIDIA's open-source security scanner for AI agent skills (scans for prompt injection, data exfiltration, dangerous AST/YARA patterns, supply-chain CVEs, and MCP tool poisoning).
+
+- Installs `skillspector` via `uv tool install --python 3.12 skillspector` (or fallback venv in `G:\AI Stuff\SkillSpector\venv-skillspector`).
+- Creates **`G:\AI Stuff\SkillSpector\scan_all_my_skills.bat`** (audits every skill installed in Antigravity/Claude/Codex/Cursor and writes a timestamped Markdown report to `G:\AI Stuff\SkillSpector\reports\`).
+- Creates **`G:\AI Stuff\SkillSpector\scan_skill_before_install.bat`** (drag-and-drop a folder/ZIP or paste a GitHub URL to scan any skill *before* installing it).
+
+```bat
+setup_skillspector.bat
+```
